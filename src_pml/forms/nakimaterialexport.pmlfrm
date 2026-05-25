@@ -1,0 +1,809 @@
+setup form !!nakimaterialexport dialog resizable at xr 0.5 yr 0.5 size 45 40
+title 'Naki.Material Export'
+-- =========================================================
+-- Form data members
+-- =========================================================
+member .branNames  is ARRAY
+member .branZones  is ARRAY
+member .branStatus is ARRAY
+member .exportRows is ARRAY
+member .exportKind is STRING
+-- =========================================================
+-- Menu text
+-- =========================================================
+paragraph .mFile   at x3  y0.1 text '文件(F)' width 8
+paragraph .mFunc   at x17 y0.1 text '功能(G)' width 8
+paragraph .mLog    at x31 y0.1 text '日志(L)' width 8
+paragraph .mOption at x45 y0.1 text '选项(O)' width 8
+paragraph .mHelp   at x59 y0.1 text '帮助(H)' width 8
+-- =========================================================
+-- Top buttons
+-- ========================================================
+button .bAdd    '添加'     at x2  y2 width 8 height 1
+button .bDelete '删除'     at x12 y2 width 8 height 1
+button .bClear  '清空'     at x22 y2 width 8 height 1
+button .bLocate '定位'     at x32 y2 width 8 height 1
+button .bPick   '拾取'     at x42 y2 width 8 height 1
+button .bGetCE  '获取当前' at x52 y2 width 10 height 1
+
+
+-- =========================================================
+-- Object list frame
+-- =========================================================
+frame .fObjects '出料对象' at x2 y3 width 60 height 8
+
+paragraph .hPipe   at x2  y1 text 'PIPELINE' width 16
+paragraph .hZone   at x25 y1 text 'ZONE'     width 7
+paragraph .hStatus at x47 y1 text '状态'     width 7
+	
+  list .pipeList ' ' at x2 y1.5 single width 60 height 15
+
+exit
+
+-- =========================================================
+-- Export setting frame
+-- =========================================================
+frame .fSetting '材料导出设置' at x2 y15 width 60  height 12
+
+  option .oTpl   '报表模板' at x2 y1 width 50
+  option .oLevel '材料等级' at x2 y3 width 50
+  option .oRange '导出范围' at x2 y5 width 50
+
+  text .tPath '输出路径' at x2 y7 width 44 is string
+  button .bPath '...' at xmax.tPath+1 ymin.tPath width 6
+
+  text .tFile '文件名' at x2 y9 width 50 is string
+
+  button .bPreview '预览'     at x1  y12 width 12 height 1.5
+  button .bmto '综合材料'     at x17  y12 width 12 height 1.5
+  button .bExport  '一键导出' at x33 y12 width 12 height 1.5
+  button .bClose   '关闭'     at x49 y12 width 12 height 1.5 
+
+exit
+
+exit
+-- =========================================================
+
+define method .nakimaterialexport()
+
+  -- callbacks
+  !this.bAdd.callback     = '!this.addCurrentPipe()'
+  !this.bGetCE.callback   = '!this.addCurrentPipe()'
+  !this.bDelete.callback  = '!this.deletePipe()'
+  !this.bClear.callback   = '!this.clearPipe()'
+  !this.bLocate.callback  = '!this.locatePipe()'
+  !this.bPick.callback    = '!this.pickPipe()'
+  !this.bPreview.callback = '!this.previewReport()'
+  !this.bExport.callback  = '!this.exportReport()'
+  !this.bPath.callback    = '!this.selectPath()'
+  !this.bmto.callback = '!this.previewMTO()'
+  !this.bClose.callback = '!this.closeForm()'
+  !this.exportRows = object Array()
+  !this.exportKind = 'NONE'
+  -- template option
+  !tpls = object Array()
+  !tpls[1] = '材料表-无模板'
+  !tpls[2] = '材料表-标准模板'
+  !this.oTpl.Dtext = !tpls
+  !this.oTpl.val = 1
+
+  -- material level option
+  !levels = object Array()
+  !levels[1] = '不按材料等级分项'
+  !levels[2] = '按材料等级分项'
+  !this.oLevel.Dtext = !levels
+  !this.oLevel.val = 1
+
+  -- range option
+  !ranges = object Array()
+  !ranges[1] = '当前列表'
+  !ranges[2] = '当前PIPE'
+  !ranges[3] = '当前ZONE'
+  !this.oRange.Dtext = !ranges
+  !this.oRange.val = 1
+
+  -- default text
+  !this.tPath.val = 'C:\PDMS_Export\Material'
+  !this.tFile.val = 'Material_List.xlsx'
+
+    -- empty branch data
+  !this.branNames  = object Array()
+  !this.branZones  = object Array()
+  !this.branStatus = object Array()
+
+  !rows = object Array()
+  !this.pipeList.Dtext = !rows
+
+  $P Naki.Material Export form loaded.
+
+endmethod
+
+
+define method .addCurrentPipe()
+
+  -- 保存当前 CE
+  !oldce = !!CE
+
+  -- 读取当前对象信息
+  var !rootName name
+  var !rootType type
+
+  $P Add start. CE=$!rootName TYPE=$!rootType
+
+  -- 关键修改：
+  -- 不再用 for CE，改为 for $!rootName
+  var !brans coll all bran for $!rootName
+
+  !findCount = !brans.Size()
+  $P Collect BRAN count under CE: $!findCount
+
+  -- 如果当前本身就是 BRAN，collect all bran for 当前 BRAN 会是 0
+  -- 所以手动把当前 BRAN 加入数组
+  if (!findCount eq 0) then
+
+    if (!rootType eq |BRAN|) then
+      !brans = object Array()
+      !brans[1] = !!CE
+      !findCount = 1
+    endif
+
+  endif
+
+  -- 如果当前是管件、弯头、阀门等 BRAN 下元件，尝试切换到所属 BRAN
+  if (!findCount eq 0) then
+
+    !canBran = TRUE
+
+    bran
+
+    handle ANY
+      !canBran = FALSE
+    endhandle
+
+    if (!canBran eq FALSE) then
+      !!CE = !oldce
+      $P No BRAN found. Please select SITE / ZONE / PIPE / BRAN or branch member.
+      return
+    endif
+
+    !brans = object Array()
+    !brans[1] = !!CE
+    !findCount = 1
+
+  endif
+
+  !addCount = 0
+
+  do !bref value !brans
+
+    -- 定位到 BRAN
+    $!bref
+
+    var !bname name
+
+    -- 获取 ZONE：BRAN -> PIPE -> ZONE
+    pipe
+    owner
+    var !zname name
+
+    -- 回到 BRAN
+    $!bname
+
+    -- 去重
+    !exists = FALSE
+
+    do !oldname value !this.branNames
+      if (!oldname eq !bname) then
+        !exists = TRUE
+      endif
+    enddo
+
+    if (!exists eq FALSE) then
+
+      !n = !this.branNames.Size() + 1
+
+      !this.branNames[!n]  = !bname
+      !this.branZones[!n]  = !zname
+      !this.branStatus[!n] = '正常'
+
+      !addCount = !addCount + 1
+
+    endif
+
+  enddo
+
+  -- 刷新 List 显示
+  !this.refreshPipeList()
+
+  -- 恢复原 CE
+  !!CE = !oldce
+
+  $P Add BRAN count: $!addCount
+
+endmethod
+
+define method .refreshPipeList()
+
+  !rows = object Array()
+  !rtext = object Array()
+
+  do !i from 1 to !this.branNames.Size()
+
+    !bname = !this.branNames[!i]
+    !zname = !this.branZones[!i]
+    !stat  = !this.branStatus[!i]
+
+    -- 显示文本：BRAN + ZONE + 状态
+    !rows[!i] = !bname + '        ' + !zname + '        ' + !stat
+
+    -- 替代文本：后续定位/导出时用真实 BRAN 名
+    !rtext[!i] = !bname
+
+  enddo
+
+  -- 先清空，再赋值，强制刷新
+  !empty = object Array()
+  !this.pipeList.Dtext = !empty
+  !this.pipeList.Rtext = !empty
+
+  !this.pipeList.Dtext = !rows
+  !this.pipeList.Rtext = !rtext
+
+  
+
+endmethod
+
+define method .deletePipe()
+
+  !sel = !this.pipeList.val
+
+  if (!sel eq 0) then
+    $P '请先在列表中选择一条管线。'
+    return
+  endif
+
+  !old = !this.pipeList.Dtext
+  !new = object Array()
+  !k = 0
+
+  do !i from 1 to !old.Size()
+    if (!i neq !sel) then
+      !k = !k + 1
+      !new[!k] = !old[!i]
+    endif
+  enddo
+
+  !this.pipeList.Dtext = !new
+  $P '已删除选中的管线。'
+
+endmethod
+
+
+  define method .clearPipe()
+
+  -- 1. 清空后台数据数组
+  !this.branNames  = object Array()
+  !this.branZones  = object Array()
+  !this.branStatus = object Array()
+
+  -- 2. 清空界面 List 显示
+  !empty = object Array()
+  !this.pipeList.Dtext = !empty
+  !this.pipeList.Rtext = !empty
+
+
+  $P Clear material branch list OK.
+
+endmethod
+
+endmethod
+
+
+define method .locatePipe()
+
+  !sel = !this.pipeList.val
+
+  if (!sel eq 0) then
+    $P '请先在列表中选择一条管线。'
+    return
+  endif
+
+  !rows = !this.pipeList.Dtext
+  $P'当前选择: ' + !rows[!sel]
+
+endmethod
+
+
+define method .pickPipe()
+
+  !this.pLog.val = '拾取功能预留，下一步接入图形拾取 PIPE。'
+
+endmethod
+
+
+define method .selectPath()
+
+  !this.pLog.val = '路径选择功能预留。当前路径: ' + !this.tPath.val
+
+endmethod
+
+
+define method .previewReport()
+
+  -- 检查列表是否为空
+  if (!this.branNames.Size() eq 0) then
+    $P Preview failed: branch list is empty.
+    return
+  endif
+
+  !oldce = !!CE
+
+  -- 预览行数组
+  !rows = object Array()
+  !r = 0
+-- 导出 Excel/CSV 用数组
+  !exportRows = object Array()
+  !er = 1
+  !exportRows[!er] = 'SITE,PIPELINE,NAME,SIZE1,SIZE2,SCH1,SCH2,DESCRIPTION,MTXX,NUM,TAG,GTYPE'
+  -- 常见材料对象类型
+  !types = object Array()
+  !types[1]  = 'TUBI'
+  !types[2]  = 'ELBO'
+  !types[3]  = 'BEND'
+  !types[4]  = 'TEE'
+  !types[5]  = 'REDU'
+  !types[6]  = 'VALV'
+  !types[7]  = 'FLAN'
+  !types[8]  = 'GASK'
+  !types[9]  = 'OLET'
+  !types[10] = 'INST'
+  !types[11] = 'ATTA'
+  !types[12] = 'PCOM'
+
+  -- =========================================================
+  -- 循环处理列表中的所有 BRAN
+  -- =========================================================
+  do !bi from 1 to !this.branNames.Size()
+
+    !branName = !this.branNames[!bi]
+
+    $P Preview BRAN: $!branName
+
+    do !t from 1 to !types.Size()
+
+      !etype = !types[!t]
+
+      var !items coll all $!etype for $!branName
+
+      handle ANY
+        !items = object Array()
+      endhandle
+
+      do !item value !items
+
+        $!item
+
+        -- 基本属性
+        var !gtype type
+
+        var !cname name
+        handle ANY
+          !cname = ''
+        endhandle
+
+        -- 层级属性：组件 -> BRAN -> PIPE -> ZONE -> SITE
+        bran
+        pipe
+        var !pname name
+
+        owner
+        var !zname name
+
+        owner
+        var !sname name
+
+        -- 回到当前组件
+        $!item
+
+        -- NAME
+        var !mname name
+        handle ANY
+          !mname = ''
+        endhandle
+
+        -- SIZE1
+        !size1 = ''
+        var !size1 PARA1
+        handle ANY
+          !size1 = ''
+        endhandle
+
+        -- SIZE2
+        !size2 = ''
+
+        -- SCH1 / SCH2
+        !sch1 = ''
+        !sch2 = ''
+
+        -- DESCRIPTION
+        !desc = ''
+        var !desc Dtxr
+        handle ANY
+          !desc = ''
+        endhandle
+
+        -- MTXX
+        !mtxx = ''
+        var !mtxx mtxx
+        handle ANY
+          !mtxx = ''
+        endhandle
+
+        -- TAG
+        !tag = ''
+        var !tag tag
+        handle ANY
+          !tag = ''
+        endhandle
+
+        -- NUM：
+        -- 普通管件按 1 统计
+        -- TUBI 按 LTLEN 长度统计
+        !num = |1|
+
+        if (!gtype eq |TUBI|) then
+
+          var !ltlen ltlen
+          handle ANY
+            !ltlen = 0
+          endhandle
+
+          if (!ltlen.Unset()) then
+            !ltlen = 0
+          endif
+
+          !num = !ltlen.String()
+
+        endif
+
+        !r = !r + 1
+
+        !rows[!r] = !sname + '    ' + !pname + '    ' + !mname + '    ' + !size1 + '    ' + !size2 + '    ' + !sch1 + '    ' + !sch2 + '    ' + !desc + '    ' + !mtxx + '    ' + !num + '    ' + !tag + '    ' + !gtype
+        !er = !er + 1
+        !exportRows[!er] = !sname + ',' + !pname + ',' + !mname + ',' + !size1 + ',' + !size2 + ',' + !sch1 + ',' + !sch2 + ',' + !desc + ',' + !mtxx + ',' + !num + ',' + !tag + ',' + !gtype
+      enddo
+
+    enddo
+
+  enddo
+
+  -- 打开预览窗口并刷新显示
+  show !!nakimaterialpreview
+
+  !empty = object Array()
+  !!nakimaterialpreview.matList.Dtext = !empty
+  !!nakimaterialpreview.matList.Dtext = !rows
+
+  !!nakimaterialpreview.pCount.val = 'rows: ' + !r.String()
+  !this.exportRows = !exportRows
+  !this.exportKind = 'DETAIL'
+  -- 恢复原 CE
+  $!oldce
+
+  $P Preview material rows: $!r
+
+endmethod
+define method .previewMTO()
+
+  -- =========================================================
+  -- 检查列表是否为空
+  -- =========================================================
+  if (!this.branNames.Size() eq 0) then
+    $P MTO preview failed: branch list is empty.
+    return
+  endif
+
+  !mto2OldCE = !!CE
+
+  -- =========================================================
+  -- 综合材料后台数组
+  -- 注意：mto2QtyArr 只存 REAL 数值，不存 STRING
+  -- =========================================================
+  !mto2KeyArr   = object Array()
+  !mto2DescArr  = object Array()
+  !mto2SizeArr  = object Array()
+  !mto2MtxxArr  = object Array()
+  !mto2TypeArr  = object Array()
+  !mto2QtyArr   = object Array()
+
+  !mto2Rows = object Array()
+  -- 综合材料导出 CSV 数组
+  !mto2ExportRows = object Array()
+  !mto2ExportRows[1] = 'DESCRIPTION,SIZE1,MTXX,NUM,GTYPE'
+  -- =========================================================
+  -- 材料对象类型
+  -- PCOM 如发现重复统计，后续可先注释掉
+  -- =========================================================
+  !mto2Types = object Array()
+  !mto2Types[1]  = 'TUBI'
+  !mto2Types[2]  = 'ELBO'
+  !mto2Types[3]  = 'BEND'
+  !mto2Types[4]  = 'TEE'
+  !mto2Types[5]  = 'REDU'
+  !mto2Types[6]  = 'VALV'
+  !mto2Types[7]  = 'FLAN'
+  !mto2Types[8]  = 'GASK'
+  !mto2Types[9]  = 'OLET'
+  !mto2Types[10] = 'INST'
+  !mto2Types[11] = 'ATTA'
+  !mto2Types[12] = 'PCOM'
+
+  -- =========================================================
+  -- 循环所有 BRAN
+  -- =========================================================
+  do !mto2Bi from 1 to !this.branNames.Size()
+
+    !mto2BranName = !this.branNames[!mto2Bi]
+
+    $P MTO BRAN: $!mto2BranName
+
+    do !mto2Ti from 1 to !mto2Types.Size()
+
+      !mto2Etype = !mto2Types[!mto2Ti]
+
+      var !mto2Items coll all $!mto2Etype for $!mto2BranName
+
+      handle ANY
+        !mto2Items = object Array()
+      endhandle
+
+      do !mto2Item value !mto2Items
+
+        -- =====================================================
+        -- 定位到当前材料对象
+        -- =====================================================
+        $!mto2Item
+
+        !mto2Gtype = ''
+        var !mto2Gtype TYPE
+        handle ANY
+          !mto2Gtype = ''
+        endhandle
+
+        !mto2Name = ''
+        var !mto2Name NAME
+        handle ANY
+          !mto2Name = ''
+        endhandle
+
+        !mto2Size1 = ''
+        var !mto2Size1 PARA1
+        handle ANY
+          !mto2Size1 = ''
+        endhandle
+
+        !mto2Desc = ''
+        var !mto2Desc DTXR
+        handle ANY
+          !mto2Desc = ''
+        endhandle
+
+        !mto2Mtxx = ''
+        var !mto2Mtxx MTXX
+        handle ANY
+          !mto2Mtxx = ''
+        endhandle
+
+        -- =====================================================
+        -- 合并 KEY：优先按 DTXR
+        -- DTXR 为空时，用 类型+名称 避免空描述全合并
+        -- =====================================================
+        !mto2Key = !mto2Desc
+
+        if (!mto2Key eq '') then
+          !mto2Key = !mto2Gtype + ':' + !mto2Name
+          !mto2Desc = !mto2Key
+        endif
+
+                -- =====================================================
+        -- 计算本项数量
+        -- 普通管件：1.0
+        -- TUBI：先读 LTLEN，再用 $!raw + 0 强制转 REAL
+        -- =====================================================
+        !mto2AddQty = 1.0
+
+        if (!mto2Gtype eq |TUBI|) then
+
+          $!mto2Item
+
+          -- 第一步：直接读 LTLEN
+          -- 注意：这里不要提前给 !mto2LenRaw 赋值
+          !mto2ReadLenOK = TRUE
+          var !mto2LenRaw LTLEN
+
+          handle ANY
+            !mto2ReadLenOK = FALSE
+            $P Failed read TUBI LTLEN raw: $!mto2Item
+          endhandle
+
+          if (!mto2ReadLenOK eq TRUE) then
+
+            -- 第二步：把 LTLEN 字符串转成 REAL
+            -- 注意：不要用 $!raw + 0，PDMS 12.0 SP6 下容易失败
+            !mto2AddQty = 0.0
+
+            !mto2RealOK = TRUE
+            !mto2AddQty = !mto2LenRaw.Real()
+
+            handle ANY
+              !mto2RealOK = FALSE
+              !mto2AddQty = 0.0
+              $P Failed Real() convert TUBI LTLEN: $!mto2Item LENRAW=$!mto2LenRaw
+            endhandle
+
+            if (!mto2RealOK eq TRUE) then
+              $P MTO TUBI LTLEN REAL OK: $!mto2Item RAW=$!mto2LenRaw REAL=$!mto2AddQty
+            endif
+
+          endif
+
+        endif
+
+        -- =====================================================
+        -- 查找是否已有相同 KEY
+        -- =====================================================
+        !mto2Found = FALSE
+        !mto2FoundIndex = 0
+
+        do !mto2Si from 1 to !mto2KeyArr.Size()
+
+          if (!mto2KeyArr[!mto2Si] eq !mto2Key) then
+            !mto2Found = TRUE
+            !mto2FoundIndex = !mto2Si
+          endif
+
+        enddo
+
+        -- =====================================================
+        -- 合并数量
+        -- 这里全部按 REAL 相加
+        -- =====================================================
+        if (!mto2Found eq TRUE) then
+
+          !mto2OldQtyReal = 0.0
+          !mto2NewQtyReal = 0.0
+
+          !mto2OldQtyReal = !mto2QtyArr[!mto2FoundIndex]
+          !mto2NewQtyReal = !mto2OldQtyReal + !mto2AddQty
+
+          !mto2QtyArr[!mto2FoundIndex] = !mto2NewQtyReal
+
+          $P MTO MERGE OLD: $!mto2Key OLD=$!mto2OldQtyReal ADD=$!mto2AddQty NEW=$!mto2NewQtyReal
+
+        else
+
+          !mto2NewIndex = !mto2KeyArr.Size() + 1
+
+          !mto2KeyArr[!mto2NewIndex]   = !mto2Key
+          !mto2DescArr[!mto2NewIndex]  = !mto2Desc
+          !mto2SizeArr[!mto2NewIndex]  = !mto2Size1
+          !mto2MtxxArr[!mto2NewIndex]  = !mto2Mtxx
+          !mto2TypeArr[!mto2NewIndex]  = !mto2Gtype
+          !mto2QtyArr[!mto2NewIndex]   = !mto2AddQty
+
+          $P MTO MERGE NEW: $!mto2Key NUM=$!mto2AddQty
+
+        endif
+
+      enddo
+
+    enddo
+
+  enddo
+
+  -- =========================================================
+  -- 生成综合材料显示行
+  -- 最后一步才把数量转成 STRING
+  -- =========================================================
+  do !mto2Ri from 1 to !mto2KeyArr.Size()
+
+    !mto2ShowQtyReal = 0.0
+    !mto2ShowQtyReal = !mto2QtyArr[!mto2Ri]
+
+    !mto2ShowQtyText = !mto2ShowQtyReal.String()
+
+    !mto2Rows[!mto2Ri] = !mto2DescArr[!mto2Ri] + '    ' + !mto2SizeArr[!mto2Ri] + '    ' + !mto2MtxxArr[!mto2Ri] + '    ' + !mto2ShowQtyText + '    ' + !mto2TypeArr[!mto2Ri]
+    !mto2CsvIndex = !mto2Ri + 1
+    !mto2ExportRows[!mto2CsvIndex] = !mto2DescArr[!mto2Ri] + ',' + !mto2SizeArr[!mto2Ri] + ',' + !mto2MtxxArr[!mto2Ri] + ',' + !mto2ShowQtyText2 + ',' + !mto2TypeArr[!mto2Ri]
+  enddo
+
+  -- =========================================================
+  -- 打开综合材料预览窗口
+  -- =========================================================
+  show !!nakimaterialmtopreview
+
+  !mto2Empty = object Array()
+  !!nakimaterialmtopreview.mtoList.Dtext = !mto2Empty
+  !!nakimaterialmtopreview.mtoList.Dtext = !mto2Rows
+
+  !!nakimaterialmtopreview.pCount.val = 'rows: ' + !mto2KeyArr.Size().String()
+ -- 保存本次综合材料预览的导出数据
+  !this.exportRows = !mto2ExportRows
+  !this.exportKind = 'MTO'
+  -- 恢复 CE
+  $!mto2OldCE
+
+    !mto2RowCount = !mto2KeyArr.Size()
+  $P MTO summary rows: $!mto2RowCount
+
+endmethod
+
+define method .closeForm()
+
+  !this.hide()
+
+endmethod
+
+define method .exportReport()
+
+  -- =========================================================
+  -- 检查是否已有预览数据
+  -- =========================================================
+  if (!this.exportRows.Size() eq 0) then
+    $P Export failed: no preview data. Please click Preview or MTO first.
+    return
+  endif
+
+  -- =========================================================
+  -- 输出路径
+  -- =========================================================
+  !outPath = !this.tPath.val
+
+  if (!outPath eq '') then
+    $P Export failed: output path is empty.
+    return
+  endif
+
+  -- =========================================================
+  -- 输出文件名
+  -- 建议文件名直接写 xxx.csv
+  -- =========================================================
+  !outFile = !this.tFile.val
+
+  if (!outFile eq '') then
+
+    if (!this.exportKind eq 'MTO') then
+      !outFile = 'MTO.csv'
+    else
+      !outFile = 'Material.csv'
+    endif
+
+  endif
+
+  -- =========================================================
+  -- 拼接完整路径
+  -- 例：C:\TEMP + \ + MTO.csv
+  -- =========================================================
+  !fullName = !outPath + '\' + !outFile
+
+  $P Export file: $!fullName
+
+  -- =========================================================
+  -- 写 CSV 文件
+  -- =========================================================
+  !writeOK = TRUE
+
+  !out = object FILE(!fullName)
+  !out.WriteFile('OVERWRITE', !this.exportRows)
+
+  handle ANY
+    !writeOK = FALSE
+    $P Export failed: $!fullName
+  endhandle
+
+  if (!writeOK eq TRUE) then
+    $P Export OK: $!fullName
+  endif
+
+endmethod
+

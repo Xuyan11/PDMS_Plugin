@@ -1,0 +1,30 @@
+setup form !!nakimaterialpreview dialog resizable at xr 0.5 yr 0.5 size 110 36
+title '≤ƒ¡œ‘§¿¿'
+
+paragraph .h1  at x2  y1 text 'SITE'        width 8
+paragraph .h2  at x12 y1 text 'PIPELINE'    width 12
+paragraph .h3  at x25 y1 text 'NAME'        width 18
+paragraph .h4  at x45 y1 text 'SIZE1'       width 6
+paragraph .h5  at x52 y1 text 'SIZE2'       width 6
+paragraph .h6  at x59 y1 text 'SCH1'        width 6
+paragraph .h7  at x66 y1 text 'SCH2'        width 6
+paragraph .h8  at x73 y1 text 'DESCRIPTION' width 18
+paragraph .h9  at x93 y1 text 'GTYPE'       width 8
+
+list .matList ' ' at x2 y3 single width 105 height 25
+
+paragraph .pCount at x2 y30 text 'rows: 0' width 30
+button .bClose at x92 y30 'πÿ±’' width 10 height 1
+
+exit
+
+
+define method .nakimaterialpreview()
+
+  !this.bClose.callback = '!this.hide()'
+
+  !rows = object Array()
+  !this.matList.Dtext = !rows
+  !this.pCount.val = 'rows: 0'
+
+endmethod

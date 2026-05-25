@@ -1,0 +1,26 @@
+setup form !!nakimaterialmtopreview dialog resizable at xr 0.5 yr 0.5 size 105 36
+title '×ÛºÏ²ÄÁÏÔ¤ÀÀ'
+
+paragraph .h1 at x2  y1 text 'DESCRIPTION' width 40
+paragraph .h2 at x45 y1 text 'SIZE1'       width 8
+paragraph .h3 at x56 y1 text 'MTXX'        width 12
+paragraph .h4 at x72 y1 text 'NUM'         width 10
+paragraph .h5 at x86 y1 text 'GTYPE'       width 8
+
+list .mtoList ' ' at x2 y3 single width 100 height 28
+
+paragraph .pCount at x2 y32 text 'rows: 0' width 25
+button .bClose '¹Ø±Õ' at x90 y32 width 10 height 1
+
+exit
+
+
+define method .nakimaterialmtopreview()
+
+  !this.bClose.callback = '!this.hide()'
+
+  !empty = object Array()
+  !this.mtoList.Dtext = !empty
+  !this.pCount.val = 'rows: 0'
+
+endmethod
