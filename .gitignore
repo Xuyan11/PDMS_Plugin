@@ -1,0 +1,33 @@
+# Windows 临时文件
+Thumbs.db
+Desktop.ini
+
+# 编辑器临时文件
+*.tmp
+*.bak
+*.old
+*.swp
+~$*
+
+# PDMS / PML 临时输出
+output/*
+!output/.gitkeep
+
+# C# 编译产物
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# 日志文件
+*.log
+
+# 压缩包和备份包
+*.zip
+*.rar
+*.7z
+
+# Excel 临时文件
+~$*.xlsx
+~$*.xls
